@@ -1,0 +1,70 @@
+# Foresight — verification run evidence
+# date (UTC): 2026-12-04T04:06:44Z
+
+== cargo test (program unit tests) ==
+test tests::quote_balanced_pool ... ok
+test tests::quote_never_drains_pool ... ok
+test tests::quote_rejects_empty ... ok
+test tests::quote_no_fee_is_plain_cpmm ... ok
+test tests::quote_price_moves_with_flow ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+== cargo build-sbf artifact ==
+-rwxrwx--- 1 root nogroup 159184 Dec  4 03:50 target/deploy/foresight_market.so
+
+== LiteSVM end-to-end run (npm run litesvm) ==
+
+> foresight-client@0.1.0 litesvm
+> ts-node scripts/litesvm-demo.ts
+
+program: 8WtofrmiZWV1bpQV91rZpJpAvpbmKR1qb5MwDDUYzTPZ
+funded authority/alice/bob with 100 SOL each (in-process)
+
+1. collateral mint + funding
+  ok: create collateral mint
+  ok: token account for HQFGsWXC…
+  ok: mint 10,000 collateral to authority
+  ok: token account for 4f4SRXPS…
+  ok: mint 10,000 collateral to alice
+  ok: token account for 5YA14n8d…
+  ok: mint 10,000 collateral to bob
+
+2. create market (ends at T0+600s)
+  ok: create_market — Program log: market created: DzEXVpoRjd9xD8GHM5pTNMUWoYrs4UDPRb63mCpp6Jkj
+   market: DzEXVpoRjd9xD8GHM5pTNMUWoYrs4UDPRb63mCpp6Jkj
+  ok: token account for 4f4SRXPS…
+  ok: token account for 4f4SRXPS…
+  ok: token account for 5YA14n8d…
+  ok: token account for 5YA14n8d…
+
+3. seed liquidity: 1,000 sets
+  ok: seed_liquidity — Program log: liquidity seeded: 1000000000
+   pool YES=1000 NO=1000 implied YES=0.500
+
+4. alice: mint 200 sets, sell 200 NO (long YES)
+  ok: alice mint_set
+  ok: alice swap NO->YES — Program log: swap side=1 in=200000000 out=165275459
+   pool YES=834.724541 NO=1200 implied YES=0.590
+   alice YES=365.275459 NO=0
+
+5. bob: mint 300 sets, sell 300 YES (long NO)
+  ok: bob mint_set
+  ok: bob swap YES->NO — Program log: swap side=0 in=300000000 out=314917620
+   pool YES=1134.724541 NO=885.08238 implied YES=0.438
+
+6. warp past the deadline, resolve YES
+  ok: resolve YES — Program log: market resolved: outcome=1
+
+7. claims
+  ok: alice claim — Program log: claimed 365275459
+   alice collateral 9800 -> 10165.275459
+
+FAILED: bob claim (expected to fail)
+  err: TransactionErrorInstructionError { index: 0, error: InstructionErrorCustom { code: 6011 } }
+  log: Program 8WtofrmiZWV1bpQV91rZpJpAvpbmKR1qb5MwDDUYzTPZ invoke [1]
+  log: Program 8WtofrmiZWV1bpQV91rZpJpAvpbmKR1qb5MwDDUYzTPZ consumed 4617 of 200000 compute units
+  log: Program 8WtofrmiZWV1bpQV91rZpJpAvpbmKR1qb5MwDDUYzTPZ failed: custom program error: 0x177b
+   bob claim failed as expected (no winning shares)
+
+ALL CHECKS PASSED: create -> seed -> trade both ways -> resolve -> winner paid 1:1, loser rejected.
